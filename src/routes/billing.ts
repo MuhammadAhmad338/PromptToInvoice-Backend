@@ -72,9 +72,16 @@ billingRouter.post("/checkout", requireUserOrLogin("/account", "/signup"), async
     // Already subscribed: change the plan instead of starting a second subscription.
     if (account.role === "owner" && account.subscription && account.plan !== "starter") {
       if (account.plan === plan) return void res.redirect(303, frontend("/account?notice=already_on_plan"));
-      const sub = await getSubscription(account.subscription.id);
-      await syncSubscription(await changeSubscriptionPlan(sub, plan));
-      return void res.redirect(303, frontend("/account?notice=plan_changed"));
+      const sub = await getSubscription(account.subscription.id).catch(async (error: unknown) => {
+        if (!(error instanceof PaddleApiError) || error.status !== 404) throw error;
+        // Not a Paddle subscription (e.g. left over from the Stripe era): retire it and start fresh.
+        await prisma.subscription.update({ where: { id: account.subscription!.id }, data: { status: "canceled" } });
+        return null;
+      });
+      if (sub) {
+        await syncSubscription(await changeSubscriptionPlan(sub, plan));
+        return void res.redirect(303, frontend("/account?notice=plan_changed"));
+      }
     }
 
     const txn = await createCheckout(user, plan);
