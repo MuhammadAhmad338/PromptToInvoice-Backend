@@ -1,12 +1,12 @@
 import Stripe from "stripe";
-import { getPlan, isPaidPlanId, PLANS, type PaidPlanId, type PlanId } from "../../lib/plans";
+import { getPlan, isPaidPlanId, PLANS, type PaidPlanId, type PlanId } from "./shared/plans";
 import { prisma } from "./db";
 
 let _stripe: Stripe | null = null;
 
 export class StripeNotConfiguredError extends Error {
   constructor() {
-    super("STRIPE_SECRET_KEY is not set. Add it to backend/.env.");
+    super("STRIPE_SECRET_KEY is not set. Add it to .env.");
   }
 }
 

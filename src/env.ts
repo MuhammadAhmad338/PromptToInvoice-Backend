@@ -4,7 +4,7 @@ function required(name: string, devFallback?: string): string {
   const value = process.env[name];
   if (value) return value;
   if (!isProd && devFallback !== undefined) return devFallback;
-  throw new Error(`Missing required environment variable ${name}. See backend/.env.example.`);
+  throw new Error(`Missing required environment variable ${name}. See .env.example.`);
 }
 
 export const env = {

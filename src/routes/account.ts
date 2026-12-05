@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { ENTITLEMENTS } from "../../../lib/plans";
+import { ENTITLEMENTS } from "../shared/plans";
 import { getAccount, getAccountInfo, readUsage } from "../account";
 import { createInviteToken, readInviteToken, requireUser, requireUserOrLogin } from "../auth";
 import { prisma } from "../db";

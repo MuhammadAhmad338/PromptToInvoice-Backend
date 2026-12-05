@@ -76,7 +76,7 @@ model Profile {
   name      String   @default("")
   email     String   @default("")
   address   String   @default("")
-  /// { template, color, logo } — see Branding in lib/invoice.ts
+  /// { template, color, logo } — see Branding in src/shared/invoice.ts
   branding  Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -96,7 +96,7 @@ model Invoice {
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Profile the invoice was issued from. Kept as a plain id so deleting a profile keeps its invoices.
   profileId String
-  /// The full invoice document — see Invoice in lib/invoice.ts
+  /// The full invoice document — see the frontend's Invoice type (lib/invoice.ts)
   data      Json
   status    InvoiceStatus @default(draft)
   paidAt    DateTime?

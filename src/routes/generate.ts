@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { Router } from "express";
-import { CURRENCIES, InvoiceDraftSchema } from "../../../lib/invoice";
+import { CURRENCIES, InvoiceDraftSchema } from "../shared/invoice";
 import { getAccount, incrementUsage, readUsage } from "../account";
 import { requireUser } from "../auth";
 
@@ -188,7 +188,7 @@ generateRouter.post("/generate", requireUser, async (req, res) => {
       console.error("Anthropic auth failed:", error.message);
       return void res.status(500).json({
           error:
-            "AI service is not configured. Set ANTHROPIC_API_KEY or AIML_API_KEY in backend/.env.",
+            "AI service is not configured. Set ANTHROPIC_API_KEY or AIML_API_KEY in .env.",
         });
     }
     if (error instanceof Anthropic.RateLimitError) {
@@ -203,7 +203,7 @@ generateRouter.post("/generate", requireUser, async (req, res) => {
     console.error("Invoice generation failed:", error);
     const hint =
       process.env.NODE_ENV !== "production"
-        ? " (Dev hint: is an AI key set in backend/.env? Check the backend log.)"
+        ? " (Dev hint: is an AI key set in .env? Check the backend log.)"
         : "";
     return void res.status(500).json({ error: `Something went wrong generating the invoice.${hint}` });
   }

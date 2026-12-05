@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { DEFAULT_BRANDING, InvoiceDraftSchema, TEMPLATES, type Branding } from "../../../lib/invoice";
+import { DEFAULT_BRANDING, InvoiceDraftSchema, TEMPLATES, type Branding } from "../shared/invoice";
 import type { Invoice as InvoiceRow, Profile as ProfileRow } from "../../generated/prisma/client";
 import { getAccount } from "../account";
 import { requireUser } from "../auth";
 import { prisma } from "../db";
 
 /*
- * Business profiles and saved invoices. Shapes match what lib/store.ts used to keep in
- * localStorage, so the frontend components are unchanged.
+ * Business profiles and saved invoices. Response shapes match the frontend's lib/store.ts
+ * (Profile, ProfileState, SavedInvoice).
  */
 
 export const dataRouter = Router();

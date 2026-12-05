@@ -1,6 +1,6 @@
 import { defineConfig } from "prisma/config";
 
-// Load backend/.env for the Prisma CLI (the app loads it via `tsx --env-file`).
+// Load .env for the Prisma CLI (the app loads it via `tsx --env-file`).
 try {
   process.loadEnvFile();
 } catch {

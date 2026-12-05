@@ -1,0 +1,41 @@
+# Render Blueprint: Render → New → Blueprint → pick this repo, then fill in the secrets.
+services:
+  - type: web
+    name: promptoinvoice-api
+    runtime: node
+    plan: free
+    # Same AWS region as the Neon database (us-east-2) keeps queries fast.
+    region: ohio
+    buildCommand: npm ci && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Public URL of the frontend, e.g. https://promptoinvoice.vercel.app
+      - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: AIML_API_KEY
+        sync: false
+      - key: AIML_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: AIML_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

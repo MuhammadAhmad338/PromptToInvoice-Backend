@@ -1,6 +1,6 @@
 import express, { Router } from "express";
 import Stripe from "stripe";
-import { getPlan, isPaidPlanId } from "../../../lib/plans";
+import { getPlan, isPaidPlanId } from "../shared/plans";
 import { getAccount } from "../account";
 import { requireUser, requireUserOrLogin } from "../auth";
 import { prisma } from "../db";

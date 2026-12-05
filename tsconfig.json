@@ -13,5 +13,5 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["src", "generated", "prisma.config.ts", "../lib/plans.ts", "../lib/invoice.ts"]
+  "include": ["src", "generated", "prisma.config.ts"]
 }

@@ -40,5 +40,6 @@
   },
   "engines": {
     "node": ">=22.9"
-  }
+  },
+  "description": "PromptToInvoice API: auth, invoices, AI generation and Stripe billing"
 }

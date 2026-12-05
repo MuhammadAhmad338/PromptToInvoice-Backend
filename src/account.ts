@@ -1,4 +1,4 @@
-import { ENTITLEMENTS, getPlan, isPaidPlanId, type AccountInfo, type Entitlements, type PlanId } from "../../lib/plans";
+import { ENTITLEMENTS, getPlan, isPaidPlanId, type AccountInfo, type Entitlements, type PlanId } from "./shared/plans";
 import type { Subscription } from "../generated/prisma/client";
 import { prisma } from "./db";
 import { ACTIVE_STATUSES } from "./stripe";
