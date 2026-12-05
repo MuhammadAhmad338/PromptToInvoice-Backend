@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Router, type Request, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
@@ -11,13 +11,19 @@ import { clearSession, requireUser, safeNext, setSession } from "../auth";
 
 export const authRouter = Router();
 
+// Keyed on IP + email: behind a proxy many visitors can share an IP, so one person's failed
+// attempts must not lock out everyone else.
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: (req) =>
+    `${ipKeyGenerator(req.ip ?? "")}:${String(req.body?.email ?? "").trim().toLowerCase()}`,
   message: { error: "Too many attempts. Please wait a few minutes and try again." },
 });
+
+const oauthLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: "draft-8", legacyHeaders: false });
 
 const publicUser = (u: { id: string; email: string; name: string; passwordHash?: string | null; googleId?: string | null }) => ({
   id: u.id,
@@ -130,7 +136,7 @@ authRouter.get("/google", (req: Request, res: Response) => {
   res.redirect(303, url);
 });
 
-authRouter.get("/google/callback", limiter, async (req, res) => {
+authRouter.get("/google/callback", oauthLimiter, async (req, res) => {
   const cookie = req.cookies?.[OAUTH_COOKIE];
   res.clearCookie(OAUTH_COOKIE, { path: "/api/auth/google" });
 

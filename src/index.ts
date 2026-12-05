@@ -14,7 +14,8 @@ import { generateRouter } from "./routes/generate";
 const app = express();
 
 // Requests arrive through the Next.js proxy (and a load balancer in production).
-app.set("trust proxy", 1);
+// Number of proxy hops to trust for the client IP; see README → Deploy.
+app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: false }));
 // Browsers normally go through the frontend's /api proxy; CORS covers calling the API directly.

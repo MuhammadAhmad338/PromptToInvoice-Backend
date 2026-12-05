@@ -17,11 +17,24 @@ import {
 
 export const billingRouter = Router();
 
+/** The same-site page a form was posted from, for returning there. */
+function returnPath(referer: string | undefined): string {
+  try {
+    const url = new URL(referer ?? "");
+    if (url.origin !== new URL(frontend("/")).origin) return "/account";
+    // The landing page's plan buttons live in its pricing section.
+    return url.pathname === "/" ? "/#pricing" : url.pathname + url.search;
+  } catch {
+    return "/account";
+  }
+}
+
 /**
  * Starts a Stripe Checkout subscription for a plan, or switches an existing subscription.
  * Called by a plain <form method="post">, so it works without JS.
  */
-billingRouter.post("/checkout", requireUserOrLogin("/account"), async (req, res) => {
+// Visitors from the pricing table are usually new, so send them to sign up first.
+billingRouter.post("/checkout", requireUserOrLogin("/account", "/signup"), async (req, res) => {
   const plan = String(req.body?.plan ?? "");
   if (!isPaidPlanId(plan)) return void res.redirect(303, frontend("/checkout/canceled?error=invalid_plan"));
   const user = req.user!;
@@ -44,7 +57,8 @@ billingRouter.post("/checkout", requireUserOrLogin("/account"), async (req, res)
       client_reference_id: user.id,
       line_items: [await planLineItem(plan)],
       success_url: frontend("/api/checkout/complete?session_id={CHECKOUT_SESSION_ID}"),
-      cancel_url: frontend("/checkout/canceled"),
+      // Backing out of Checkout just returns to where the user started; no "canceled" page.
+      cancel_url: frontend(returnPath(req.get("referer"))),
       allow_promotion_codes: true,
       billing_address_collection: "auto",
       metadata: { plan, userId: user.id },

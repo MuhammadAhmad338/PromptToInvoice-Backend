@@ -53,15 +53,14 @@ declare global {
 }
 
 /** Attaches req.user when a valid session cookie is present. Never rejects. */
-export async function loadUser(req: Request, _res: Response, next: NextFunction) {
+export async function loadUser(req: Request, res: Response, next: NextFunction) {
   const uid = readSession(req);
-  if (uid) {
-    const user = await prisma.user.findUnique({
-      where: { id: uid },
-      select: { id: true, email: true, name: true },
-    });
-    if (user) req.user = user;
-  }
+  const user = uid
+    ? await prisma.user.findUnique({ where: { id: uid }, select: { id: true, email: true, name: true } })
+    : null;
+  if (user) req.user = user;
+  // Drop an expired or orphaned cookie so the frontend stops treating the visitor as signed in.
+  else if (req.cookies?.[SESSION_COOKIE]) clearSession(res);
   next();
 }
 
@@ -75,11 +74,14 @@ export function requireUser(req: Request, res: Response, next: NextFunction) {
 }
 
 /** For HTML form posts: send the browser to the login page, then back to `returnTo`. */
-export function requireUserOrLogin(returnTo: string | ((req: Request) => string)) {
+export function requireUserOrLogin(
+  returnTo: string | ((req: Request) => string),
+  page: "/login" | "/signup" = "/login",
+) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.user) return next();
     const back = typeof returnTo === "function" ? returnTo(req) : returnTo;
-    res.redirect(303, frontend(`/login?next=${encodeURIComponent(back)}`));
+    res.redirect(303, frontend(`${page}?next=${encodeURIComponent(back)}`));
   };
 }
 
