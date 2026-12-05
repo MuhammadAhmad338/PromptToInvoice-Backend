@@ -1,3 +1,5 @@
+// Loaded first: it normalizes environment variables before any other module reads them.
+import "./env.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";

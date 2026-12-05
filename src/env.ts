@@ -1,3 +1,9 @@
+// Values pasted into hosting dashboards often pick up a trailing newline or spaces, which
+// silently break things like OAuth client IDs. Trim every variable once, before anything reads it.
+for (const [key, value] of Object.entries(process.env)) {
+  if (typeof value === "string" && value !== value.trim()) process.env[key] = value.trim();
+}
+
 const isProd = process.env.NODE_ENV === "production";
 
 function required(name: string, devFallback?: string): string {
