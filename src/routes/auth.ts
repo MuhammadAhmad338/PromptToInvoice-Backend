@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Router, type Request, type Response } from "express";
-import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
-import { prisma } from "../db";
-import { env, frontend } from "../env";
-import { clearSession, requireUser, safeNext, setSession } from "../auth";
+import { prisma } from "../db.js";
+import { env, frontend } from "../env.js";
+import { clearSession, requireUser, safeNext, setSession } from "../auth.js";
 
 export const authRouter = Router();
 

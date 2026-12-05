@@ -65,15 +65,22 @@ See `.env.example`. Notes:
 - **Stripe webhook (local):** `stripe listen --forward-to localhost:4000/api/webhooks/stripe`,
   and put the printed `whsec_...` in `STRIPE_WEBHOOK_SECRET`.
 
-## Deploy (Render)
+## Deploy (Vercel)
 
-**New → Blueprint** and pick this repo (uses `render.yaml`), or **New → Web Service** with:
+Vercel runs the Express app as a function with no config: `src/index.ts` exports the app,
+and `npm run vercel-build` generates the Prisma client and applies pending migrations on every
+deploy. `vercel.json` pins the function to `cle1` (Cleveland), next to a Neon `us-east-2` database.
 
-- Build command: `npm ci && npx prisma migrate deploy`
-- Start command: `npm start`
-- Health check path: `/api/health`
-- Environment: everything from `.env.example`, plus `NODE_ENV=production`, and
-  `FRONTEND_URL` set to the frontend's public URL.
+1. <https://vercel.com> → **Add New → Project** → import this repo (Framework Preset: Express).
+2. Add the environment variables from `.env.example` (Vercel sets `NODE_ENV` itself).
+   Set `FRONTEND_URL` to the frontend's public URL.
+3. Deploy, then check `https://<this-project>.vercel.app/api/health` returns `{"ok":true}`.
+
+Imports use explicit `.js` extensions because Vercel runs the compiled files as plain Node ESM.
+Prefer named imports for packages that ship both CommonJS and ESM builds.
+
+It also runs anywhere Node 22.9+ runs (Render with `render.yaml`, Railway, Docker):
+`npm ci && npm run db:deploy`, then `npm start`.
 
 Stripe webhook endpoint in production: `https://<this-service>/api/webhooks/stripe` with events
 `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,

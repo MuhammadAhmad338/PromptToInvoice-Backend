@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { DEFAULT_BRANDING, InvoiceDraftSchema, TEMPLATES, type Branding } from "../shared/invoice";
-import type { Invoice as InvoiceRow, Profile as ProfileRow } from "../../generated/prisma/client";
-import { getAccount } from "../account";
-import { requireUser } from "../auth";
-import { prisma } from "../db";
+import { DEFAULT_BRANDING, InvoiceDraftSchema, TEMPLATES, type Branding } from "../shared/invoice.js";
+import type { Invoice as InvoiceRow, Profile as ProfileRow } from "../../generated/prisma/client.js";
+import { getAccount } from "../account.js";
+import { requireUser } from "../auth.js";
+import { prisma } from "../db.js";
 
 /*
  * Business profiles and saved invoices. Response shapes match the frontend's lib/store.ts

@@ -1,10 +1,10 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { Anthropic } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { Router } from "express";
-import { CURRENCIES, InvoiceDraftSchema } from "../shared/invoice";
-import { getAccount, incrementUsage, readUsage } from "../account";
-import { requireUser } from "../auth";
+import { CURRENCIES, InvoiceDraftSchema } from "../shared/invoice.js";
+import { getAccount, incrementUsage, readUsage } from "../account.js";
+import { requireUser } from "../auth.js";
 
 // Created lazily so the server starts without an Anthropic key.
 let _client: Anthropic | null = null;

@@ -1,7 +1,7 @@
-import { ENTITLEMENTS, getPlan, isPaidPlanId, type AccountInfo, type Entitlements, type PlanId } from "./shared/plans";
-import type { Subscription } from "../generated/prisma/client";
-import { prisma } from "./db";
-import { ACTIVE_STATUSES } from "./stripe";
+import { ENTITLEMENTS, getPlan, isPaidPlanId, type AccountInfo, type Entitlements, type PlanId } from "./shared/plans.js";
+import type { Subscription } from "../generated/prisma/client.js";
+import { prisma } from "./db.js";
+import { ACTIVE_STATUSES } from "./stripe.js";
 
 export type Account = {
   plan: PlanId;

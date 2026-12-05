@@ -1,10 +1,10 @@
 import express, { Router } from "express";
 import Stripe from "stripe";
-import { getPlan, isPaidPlanId } from "../shared/plans";
-import { getAccount } from "../account";
-import { requireUser, requireUserOrLogin } from "../auth";
-import { prisma } from "../db";
-import { frontend } from "../env";
+import { getPlan, isPaidPlanId } from "../shared/plans.js";
+import { getAccount } from "../account.js";
+import { requireUser, requireUserOrLogin } from "../auth.js";
+import { prisma } from "../db.js";
+import { frontend } from "../env.js";
 import {
   changeSubscriptionPlan,
   ensureCustomer,
@@ -13,7 +13,7 @@ import {
   refreshSubscription,
   StripeNotConfiguredError,
   syncSubscription,
-} from "../stripe";
+} from "../stripe.js";
 
 export const billingRouter = Router();
 

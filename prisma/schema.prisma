@@ -1,6 +1,9 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  // Plain Node ESM (as on Vercel) needs explicit file extensions in imports.
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {

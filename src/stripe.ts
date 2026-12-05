@@ -1,6 +1,6 @@
 import Stripe from "stripe";
-import { getPlan, isPaidPlanId, PLANS, type PaidPlanId, type PlanId } from "./shared/plans";
-import { prisma } from "./db";
+import { getPlan, isPaidPlanId, PLANS, type PaidPlanId, type PlanId } from "./shared/plans.js";
+import { prisma } from "./db.js";
 
 let _stripe: Stripe | null = null;
 

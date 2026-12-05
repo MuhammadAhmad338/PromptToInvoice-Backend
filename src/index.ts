@@ -1,15 +1,14 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
-import helmet from "helmet";
-import { loadUser } from "./auth";
-import { prisma } from "./db";
-import { env } from "./env";
-import { accountRouter } from "./routes/account";
-import { authRouter } from "./routes/auth";
-import { billingRouter, webhookRouter } from "./routes/billing";
-import { dataRouter } from "./routes/data";
-import { generateRouter } from "./routes/generate";
+import { loadUser } from "./auth.js";
+import { prisma } from "./db.js";
+import { env } from "./env.js";
+import { accountRouter } from "./routes/account.js";
+import { authRouter } from "./routes/auth.js";
+import { billingRouter, webhookRouter } from "./routes/billing.js";
+import { dataRouter } from "./routes/data.js";
+import { generateRouter } from "./routes/generate.js";
 
 const app = express();
 
@@ -17,7 +16,17 @@ const app = express();
 // Number of proxy hops to trust for the client IP; see README → Deploy.
 app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 app.disable("x-powered-by");
-app.use(helmet({ contentSecurityPolicy: false }));
+// Security headers for a JSON/redirect-only API.
+app.use((_req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+  });
+  if (env.isProd) res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  next();
+});
 // Browsers normally go through the frontend's /api proxy; CORS covers calling the API directly.
 app.use(cors({ origin: env.frontendUrl, credentials: true }));
 
@@ -57,6 +66,11 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: "Something went wrong. Please try again." });
 });
 
-app.listen(env.port, () => {
-  console.log(`PromptToInvoice API listening on http://localhost:${env.port}`);
-});
+// On Vercel the platform serves the exported app; elsewhere (local, Render, Docker) we listen.
+if (!process.env.VERCEL) {
+  app.listen(env.port, () => {
+    console.log(`PromptToInvoice API listening on http://localhost:${env.port}`);
+  });
+}
+
+export default app;

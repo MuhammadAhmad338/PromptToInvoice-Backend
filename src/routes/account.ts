@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { ENTITLEMENTS } from "../shared/plans";
-import { getAccount, getAccountInfo, readUsage } from "../account";
-import { createInviteToken, readInviteToken, requireUser, requireUserOrLogin } from "../auth";
-import { prisma } from "../db";
-import { frontend } from "../env";
-import { ACTIVE_STATUSES, getStripe, planFromStripe, refreshSubscription } from "../stripe";
+import { ENTITLEMENTS } from "../shared/plans.js";
+import { getAccount, getAccountInfo, readUsage } from "../account.js";
+import { createInviteToken, readInviteToken, requireUser, requireUserOrLogin } from "../auth.js";
+import { prisma } from "../db.js";
+import { frontend } from "../env.js";
+import { ACTIVE_STATUSES, getStripe, planFromStripe, refreshSubscription } from "../stripe.js";
 
 export const accountRouter = Router();
 

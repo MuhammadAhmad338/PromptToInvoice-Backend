@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { prisma } from "./db";
-import { env, frontend } from "./env";
+import { prisma } from "./db.js";
+import { env, frontend } from "./env.js";
 
 /*
  * Sessions are a signed JWT in an httpOnly cookie. The browser only ever talks to the
