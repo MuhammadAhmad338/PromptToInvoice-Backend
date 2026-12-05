@@ -40,6 +40,9 @@ function errorReason(error: unknown): string {
   if (error instanceof PaddleApiError && error.code === "transaction_default_checkout_url_not_set") {
     return "no_payment_link";
   }
+  if (error instanceof PaddleApiError && error.code === "transaction_checkout_not_enabled") {
+    return "checkout_not_enabled";
+  }
   return "payment_error";
 }
 
@@ -75,7 +78,9 @@ billingRouter.post("/checkout", requireUserOrLogin("/account", "/signup"), async
     }
 
     const txn = await createCheckout(user, plan);
-    const url = new URL(txn.checkout?.url ?? frontend(`/pay?_ptxn=${txn.id}`));
+    // Always our own /pay page (not the dashboard's payment link), so local dev and previews work.
+    const url = new URL(frontend("/pay"));
+    url.searchParams.set("_ptxn", txn.id);
     // Closing the overlay returns to where the user started; no "canceled" page.
     url.searchParams.set("back", returnPath(req.get("referer")));
     res.redirect(303, url.toString());
