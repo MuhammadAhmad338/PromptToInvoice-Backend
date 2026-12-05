@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  name             String
+  /// null for accounts that only sign in with Google
+  passwordHash     String?
+  googleId         String?  @unique
+  stripeCustomerId String?  @unique
+  activeProfileId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  profiles      Profile[]
+  invoices      Invoice[]
+  usage         Usage[]
+  subscriptions Subscription[]
+  membership    TeamMember?
+}
+
+/// Mirror of a Stripe subscription. Stripe stays the source of truth; webhooks keep this in sync.
+model Subscription {
+  /// Stripe subscription id (sub_...)
+  id                String    @id
+  ownerId           String
+  owner             User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// "professional" | "business", or null if the price isn't recognized
+  plan              String?
+  status            String
+  cancelAtPeriodEnd Boolean   @default(false)
+  currentPeriodEnd  DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  members TeamMember[]
+
+  @@index([ownerId])
+}
+
+/// A teammate holding a seat on someone else's Business subscription.
+model TeamMember {
+  id             String       @id @default(cuid())
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  /// A user can hold one seat at a time.
+  userId         String       @unique
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@index([subscriptionId])
+}
+
+/// AI generations per user per calendar month (YYYY-MM).
+model Usage {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month  String
+  count  Int    @default(0)
+
+  @@id([userId, month])
+}
+
+/// A business the user invoices from.
+model Profile {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @default("")
+  email     String   @default("")
+  address   String   @default("")
+  /// { template, color, logo } — see Branding in lib/invoice.ts
+  branding  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+enum InvoiceStatus {
+  draft
+  sent
+  paid
+}
+
+model Invoice {
+  id        String        @id
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Profile the invoice was issued from. Kept as a plain id so deleting a profile keeps its invoices.
+  profileId String
+  /// The full invoice document — see Invoice in lib/invoice.ts
+  data      Json
+  status    InvoiceStatus @default(draft)
+  paidAt    DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([userId])
+}
