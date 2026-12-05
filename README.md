@@ -2,7 +2,7 @@
 
 Express 5 + Prisma 7 + PostgreSQL backend for [PromptToInvoice](https://github.com/MuhammadAhmad338/PromptToInvoice):
 accounts (email/password and Google), business profiles, invoices, AI invoice generation,
-monthly usage limits, Stripe subscriptions and team seats.
+monthly usage limits, Paddle subscriptions and team seats.
 
 The frontend (Next.js) proxies every `/api/*` request to this server, so browsers only ever
 talk to the frontend's domain and the session cookie is first-party there.
@@ -13,7 +13,7 @@ Requirements: Node 22.9+ and PostgreSQL (local, or a Neon database).
 
 ```bash
 npm install            # also generates the Prisma client
-cp .env.example .env   # fill in DATABASE_URL, JWT_SECRET, an AI key and Stripe keys
+cp .env.example .env   # fill in DATABASE_URL, JWT_SECRET, an AI key and Paddle keys
 npm run db:migrate     # create the tables
 npm run dev            # http://localhost:4000
 ```
@@ -38,12 +38,12 @@ src/
   db.ts             Prisma client
   auth.ts           session cookie, requireUser, invite tokens
   account.ts        plan/entitlements per user, monthly usage
-  stripe.ts         Stripe helpers and subscription sync
+  paddle.ts         Paddle API client, webhook signatures, subscription sync
   shared/           plan limits and invoice schema (mirrored in the frontend's lib/)
   routes/
     auth.ts         signup, login, logout, me, Google OAuth
     account.ts      account details, team invites/seats
-    billing.ts      checkout, billing portal, Stripe webhook
+    billing.ts      checkout, billing portal, Paddle webhook
     data.ts         profiles, invoices, one-time browser-data import
     generate.ts     AI invoice generation
 prisma/schema.prisma
@@ -62,8 +62,7 @@ See `.env.example`. Notes:
   `<FRONTEND_URL>/api/auth/google/callback`.
 - **AI:** `AIML_*` (any OpenAI-compatible API, e.g. Google Gemini) takes precedence over
   `ANTHROPIC_API_KEY`.
-- **Stripe webhook (local):** `stripe listen --forward-to localhost:4000/api/webhooks/stripe`,
-  and put the printed `whsec_...` in `STRIPE_WEBHOOK_SECRET`.
+- **Paddle:** see [Billing (Paddle)](#billing-paddle).
 
 ## Deploy (Vercel)
 
@@ -82,6 +81,29 @@ Prefer named imports for packages that ship both CommonJS and ESM builds.
 It also runs anywhere Node 22.9+ runs (Render with `render.yaml`, Railway, Docker):
 `npm ci && npm run db:deploy`, then `npm start`.
 
-Stripe webhook endpoint in production: `https://<this-service>/api/webhooks/stripe` with events
-`checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
-`customer.subscription.deleted`, `invoice.payment_failed`.
+## Billing (Paddle)
+
+Paddle is the merchant of record: it charges customers, handles sales tax/VAT and pays out
+(wire or Payoneer). Start in the sandbox (<https://sandbox-login.paddle.com/signup>, separate
+from the live account); switching to live is only a change of keys and price ids.
+
+1. **Catalog → Products:** create "PromptToInvoice Professional" with a monthly price of
+   $15 and "PromptToInvoice Business" with $39/month. Copy the price ids (`pri_...`) into
+   `PADDLE_PRICE_PROFESSIONAL` and `PADDLE_PRICE_BUSINESS`.
+2. **Developer tools → Authentication:** create an API key (`PADDLE_API_KEY`) and a
+   client-side token (`PADDLE_CLIENT_TOKEN`).
+3. **Checkout → Checkout settings → Default payment link:** `<FRONTEND_URL>/pay`.
+   (Live accounts need the domain approved first; Paddle checks for pricing, terms, privacy
+   and refund pages.)
+4. **Developer tools → Notifications → New destination:** URL
+   `<FRONTEND_URL>/api/webhooks/paddle` (or this API's own URL), events
+   `subscription.created`, `subscription.updated`, `subscription.canceled`,
+   `subscription.past_due`, `subscription.paused`, `subscription.resumed`,
+   `subscription.activated`, `transaction.completed`. Put its secret key (`pdl_ntfset_...`)
+   in `PADDLE_WEBHOOK_SECRET`.
+
+How it flows: the plan buttons post to `/api/checkout`, which creates a Paddle transaction
+(price, customer and user id set server-side) and redirects to the frontend's `/pay?_ptxn=...`.
+That page opens Paddle's checkout overlay; on success it calls `/api/checkout/complete`,
+which stores the subscription. Webhooks keep it in sync after that (renewals, cancellations,
+failed payments). Sandbox test card: `4242 4242 4242 4242`, any future date, any CVC.

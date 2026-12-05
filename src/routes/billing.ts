@@ -1,5 +1,4 @@
 import express, { Router } from "express";
-import Stripe from "stripe";
 import { getPlan, isPaidPlanId } from "../shared/plans.js";
 import { getAccount } from "../account.js";
 import { requireUser, requireUserOrLogin } from "../auth.js";
@@ -7,13 +6,19 @@ import { prisma } from "../db.js";
 import { frontend } from "../env.js";
 import {
   changeSubscriptionPlan,
-  ensureCustomer,
-  getStripe,
-  planLineItem,
+  createCheckout,
+  getSubscription,
+  getTransaction,
+  isSandbox,
+  PaddleApiError,
+  PaddleNotConfiguredError,
+  portalUrl,
   refreshSubscription,
-  StripeNotConfiguredError,
   syncSubscription,
-} from "../stripe.js";
+  verifyWebhook,
+  type PaddleSubscription,
+  type PaddleTransaction,
+} from "../paddle.js";
 
 export const billingRouter = Router();
 
@@ -29,9 +34,27 @@ function returnPath(referer: string | undefined): string {
   }
 }
 
+function errorReason(error: unknown): string {
+  if (error instanceof PaddleNotConfiguredError) return "not_configured";
+  if (error instanceof PaddleApiError && (error.status === 401 || error.status === 403)) return "bad_key";
+  if (error instanceof PaddleApiError && error.code === "transaction_default_checkout_url_not_set") {
+    return "no_payment_link";
+  }
+  return "payment_error";
+}
+
+/** Settings the /pay page needs to start Paddle.js. The client-side token is public by design. */
+billingRouter.get("/billing/config", (_req, res) => {
+  res.json({
+    clientToken: process.env.PADDLE_CLIENT_TOKEN ?? null,
+    environment: isSandbox() ? "sandbox" : "production",
+  });
+});
+
 /**
- * Starts a Stripe Checkout subscription for a plan, or switches an existing subscription.
- * Called by a plain <form method="post">, so it works without JS.
+ * Starts a Paddle checkout for a plan, or switches an existing subscription.
+ * Called by a plain <form method="post">: creates the transaction here (so the plan, customer
+ * and user id can't be tampered with) and sends the browser to /pay, which opens Paddle's overlay.
  */
 // Visitors from the pricing table are usually new, so send them to sign up first.
 billingRouter.post("/checkout", requireUserOrLogin("/account", "/signup"), async (req, res) => {
@@ -46,121 +69,116 @@ billingRouter.post("/checkout", requireUserOrLogin("/account", "/signup"), async
     // Already subscribed: change the plan instead of starting a second subscription.
     if (account.role === "owner" && account.subscription && account.plan !== "starter") {
       if (account.plan === plan) return void res.redirect(303, frontend("/account?notice=already_on_plan"));
-      await changeSubscriptionPlan(account.subscription.id, plan);
-      await refreshSubscription(account.subscription.id);
+      const sub = await getSubscription(account.subscription.id);
+      await syncSubscription(await changeSubscriptionPlan(sub, plan));
       return void res.redirect(303, frontend("/account?notice=plan_changed"));
     }
 
-    const session = await getStripe().checkout.sessions.create({
-      mode: "subscription",
-      customer: await ensureCustomer(user),
-      client_reference_id: user.id,
-      line_items: [await planLineItem(plan)],
-      success_url: frontend("/api/checkout/complete?session_id={CHECKOUT_SESSION_ID}"),
-      // Backing out of Checkout just returns to where the user started; no "canceled" page.
-      cancel_url: frontend(returnPath(req.get("referer"))),
-      allow_promotion_codes: true,
-      billing_address_collection: "auto",
-      metadata: { plan, userId: user.id },
-      subscription_data: { metadata: { plan, userId: user.id } },
-    });
-    if (!session.url) throw new Error("Checkout Session has no URL");
-    res.redirect(303, session.url);
+    const txn = await createCheckout(user, plan);
+    const url = new URL(txn.checkout?.url ?? frontend(`/pay?_ptxn=${txn.id}`));
+    // Closing the overlay returns to where the user started; no "canceled" page.
+    url.searchParams.set("back", returnPath(req.get("referer")));
+    res.redirect(303, url.toString());
   } catch (error) {
-    let reason = "stripe_error";
-    if (error instanceof StripeNotConfiguredError) reason = "not_configured";
-    else if (error instanceof Stripe.errors.StripeAuthenticationError) reason = "bad_key";
-    console.error("Stripe checkout failed:", error);
-    res.redirect(303, frontend(`/checkout/canceled?error=${reason}`));
+    console.error("Paddle checkout failed:", error);
+    res.redirect(303, frontend(`/checkout/canceled?error=${errorReason(error)}`));
   }
 });
 
-/** Stripe redirects here after Checkout; store the subscription right away (the webhook may lag). */
-billingRouter.get("/checkout/complete", async (req, res) => {
-  const sessionId = String(req.query.session_id ?? "");
+/** Only the user a transaction was created for may look at it. */
+async function ownTransaction(id: string, userId: string): Promise<PaddleTransaction | null> {
+  if (!/^txn_[a-z0-9]+$/i.test(id)) return null;
+  const txn = await getTransaction(id).catch(() => null);
+  return txn && txn.custom_data?.userId === userId ? txn : null;
+}
+
+const PAID = ["paid", "completed"];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * /pay sends the browser here when the overlay reports success. Store the subscription right
+ * away (the webhook may lag). Paddle creates the subscription a moment after the payment.
+ */
+billingRouter.get("/checkout/complete", requireUserOrLogin("/account"), async (req, res) => {
+  const id = String(req.query.txn ?? "");
   try {
-    const session = await getStripe().checkout.sessions.retrieve(sessionId);
-    const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
-    if (session.status === "complete" && subId) await refreshSubscription(subId);
+    let txn = await ownTransaction(id, req.user!.id);
+    for (let i = 0; txn && !txn.subscription_id && i < 5; i++) {
+      await sleep(1000);
+      txn = await getTransaction(id);
+    }
+    if (txn?.subscription_id) await refreshSubscription(txn.subscription_id);
   } catch (error) {
     console.error("Could not complete checkout:", error);
   }
-  res.redirect(303, frontend(`/checkout/success?session_id=${encodeURIComponent(sessionId)}`));
+  res.redirect(303, frontend(`/checkout/success?txn=${encodeURIComponent(id)}`));
 });
 
-/** Summary of a Checkout Session for the success page; only for the user who paid. */
+/** Summary of a checkout for the success page; only for the user who paid. */
 billingRouter.get("/checkout/session", requireUser, async (req, res) => {
-  try {
-    const session = await getStripe().checkout.sessions.retrieve(String(req.query.session_id ?? ""));
-    if (session.client_reference_id !== req.user!.id) return void res.status(404).json({ error: "Not found" });
-    res.json({
-      status: session.status,
-      plan: getPlan(session.metadata?.plan ?? "")?.id ?? null,
-      email: session.customer_details?.email ?? null,
-    });
-  } catch {
-    res.status(404).json({ error: "Not found" });
-  }
+  const txn = await ownTransaction(String(req.query.txn ?? ""), req.user!.id);
+  if (!txn) return void res.status(404).json({ error: "Not found" });
+  res.json({
+    status: PAID.includes(txn.status) ? "complete" : txn.status,
+    plan: getPlan(txn.custom_data?.plan ?? "")?.id ?? null,
+    email: req.user!.email,
+  });
 });
 
-/** Opens the Stripe Customer Portal (update card, invoices, cancel) for the plan owner. */
+/** Opens Paddle's customer portal (payment method, invoices, cancel) for the plan owner. */
 billingRouter.post("/portal", requireUserOrLogin("/account"), async (req, res) => {
   try {
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
-    if (!user.stripeCustomerId) return void res.redirect(303, frontend("/account?notice=no_billing"));
-    const portal = await getStripe().billingPortal.sessions.create({
-      customer: user.stripeCustomerId,
-      return_url: frontend("/account"),
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: req.user!.id },
+      select: { paddleCustomerId: true, subscriptions: { select: { id: true } } },
     });
-    res.redirect(303, portal.url);
+    if (!user.paddleCustomerId) return void res.redirect(303, frontend("/account?notice=no_billing"));
+    res.redirect(303, await portalUrl(user.paddleCustomerId, user.subscriptions.map((s) => s.id)));
   } catch (error) {
-    console.error("Stripe portal failed:", error);
+    console.error("Paddle portal failed:", error);
     res.redirect(303, frontend("/checkout/canceled?error=portal"));
   }
 });
 
 /**
- * Stripe webhook: keeps the subscriptions table in sync. Mounted before express.json()
- * because signature verification needs the raw body.
- *
- * Local testing: stripe listen --forward-to localhost:4000/api/webhooks/stripe
+ * Paddle webhook (Developer tools → Notifications): keeps the subscriptions table in sync.
+ * Mounted before express.json() because signature verification needs the raw body.
  */
 export const webhookRouter = Router();
 
-webhookRouter.post("/webhooks/stripe", express.raw({ type: "application/json" }), async (req, res) => {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+webhookRouter.post("/webhooks/paddle", express.raw({ type: "*/*" }), async (req, res) => {
+  const secret = process.env.PADDLE_WEBHOOK_SECRET;
   if (!secret) {
-    console.error("STRIPE_WEBHOOK_SECRET is not set");
+    console.error("PADDLE_WEBHOOK_SECRET is not set");
     return void res.status(500).send("Webhook not configured");
   }
-  const signature = req.header("stripe-signature");
-  if (!signature) return void res.status(400).send("Missing signature");
-
-  let event: Stripe.Event;
-  try {
-    event = await getStripe().webhooks.constructEventAsync(req.body as Buffer, signature, secret);
-  } catch (error) {
-    console.error("Webhook signature verification failed:", error);
+  const signature = req.header("paddle-signature");
+  const body = req.body as Buffer;
+  if (!signature || !Buffer.isBuffer(body) || !verifyWebhook(body, signature, secret)) {
     return void res.status(400).send("Invalid signature");
   }
 
-  switch (event.type) {
-    case "checkout.session.completed": {
-      const session = event.data.object;
-      const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
-      if (subId) await refreshSubscription(subId);
-      break;
+  let event: { event_type: string; data: Record<string, unknown> };
+  try {
+    event = JSON.parse(body.toString("utf8"));
+  } catch {
+    return void res.status(400).send("Invalid JSON");
+  }
+
+  try {
+    if (event.event_type.startsWith("subscription.")) {
+      const sub = event.data as unknown as PaddleSubscription;
+      if (!(await syncSubscription(sub))) console.warn(`[paddle] No user for subscription ${sub.id}`);
+    } else if (event.event_type === "transaction.completed") {
+      const txn = event.data as unknown as PaddleTransaction;
+      if (txn.subscription_id) await refreshSubscription(txn.subscription_id);
+    } else if (event.event_type === "transaction.payment_failed") {
+      console.log(`[paddle] Payment failed for customer ${String(event.data.customer_id)}`);
     }
-    case "customer.subscription.created":
-    case "customer.subscription.updated":
-    case "customer.subscription.deleted": {
-      const sub = event.data.object;
-      if (!(await syncSubscription(sub))) console.warn(`[stripe] No user for subscription ${sub.id}`);
-      break;
-    }
-    case "invoice.payment_failed":
-      console.log(`[stripe] Payment failed for customer ${event.data.object.customer}`);
-      break;
+  } catch (error) {
+    // A 5xx makes Paddle retry later.
+    console.error(`[paddle] Handling ${event.event_type} failed:`, error);
+    return void res.status(500).send("Error");
   }
   res.json({ received: true });
 });

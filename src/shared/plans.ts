@@ -59,7 +59,7 @@ export const PLANS: Plan[] = [
   },
 ];
 
-/** Plans that are sold through Stripe Checkout */
+/** Plans that are sold through Paddle checkout */
 export const PAID_PLAN_IDS = ["professional", "business"] as const;
 export type PaidPlanId = (typeof PAID_PLAN_IDS)[number];
 

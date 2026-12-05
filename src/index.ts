@@ -32,7 +32,7 @@ app.use((_req, res, next) => {
 // Browsers normally go through the frontend's /api proxy; CORS covers calling the API directly.
 app.use(cors({ origin: env.frontendUrl, credentials: true }));
 
-// Stripe needs the raw body, so the webhook is registered before the JSON parser.
+// Paddle signatures cover the raw body, so the webhook is registered before the JSON parser.
 app.use("/api", webhookRouter);
 
 app.use(express.json({ limit: "1mb" }));

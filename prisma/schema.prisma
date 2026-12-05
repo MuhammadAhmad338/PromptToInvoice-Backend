@@ -17,6 +17,9 @@ model User {
   /// null for accounts that only sign in with Google
   passwordHash     String?
   googleId         String?  @unique
+  /// Paddle customer (ctm_...), created on first checkout
+  paddleCustomerId String?  @unique
+  /// Legacy, unused since the move to Paddle. Drop in a later migration.
   stripeCustomerId String?  @unique
   activeProfileId  String?
   createdAt        DateTime @default(now())
@@ -29,9 +32,9 @@ model User {
   membership    TeamMember?
 }
 
-/// Mirror of a Stripe subscription. Stripe stays the source of truth; webhooks keep this in sync.
+/// Mirror of a Paddle subscription. Paddle stays the source of truth; webhooks keep this in sync.
 model Subscription {
-  /// Stripe subscription id (sub_...)
+  /// Paddle subscription id (sub_...)
   id                String    @id
   ownerId           String
   owner             User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)

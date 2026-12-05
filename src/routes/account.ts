@@ -4,7 +4,7 @@ import { getAccount, getAccountInfo, readUsage } from "../account.js";
 import { createInviteToken, readInviteToken, requireUser, requireUserOrLogin } from "../auth.js";
 import { prisma } from "../db.js";
 import { frontend } from "../env.js";
-import { ACTIVE_STATUSES, getStripe, planFromStripe, refreshSubscription } from "../stripe.js";
+import { ACTIVE_STATUSES, planFromPaddle, refreshSubscription } from "../paddle.js";
 
 export const accountRouter = Router();
 
@@ -77,11 +77,10 @@ accountRouter.post(
     if (!subId) return fail("invalid");
 
     try {
-      // Re-check with Stripe so a lapsed plan can't hand out seats.
-      const stripeSub = await getStripe().subscriptions.retrieve(subId);
-      await refreshSubscription(subId);
-      const plan = planFromStripe(stripeSub);
-      if (!ACTIVE_STATUSES.includes(stripeSub.status) || !plan || ENTITLEMENTS[plan].teamSeats <= 1) {
+      // Re-check with Paddle so a lapsed plan can't hand out seats.
+      const paddleSub = await refreshSubscription(subId);
+      const plan = planFromPaddle(paddleSub);
+      if (!ACTIVE_STATUSES.includes(paddleSub.status) || !plan || ENTITLEMENTS[plan].teamSeats <= 1) {
         return fail("inactive");
       }
       const sub = await prisma.subscription.findUnique({ where: { id: subId } });
